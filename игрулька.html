@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>СВО: САМАЯ ВЕСЁЛАЯ ОПЕРА // 2026</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; touch-action: none; user-select: none; }
+    body {
+      background: radial-gradient(circle at top, #27103b, #07090f);
+      color: #fff;
+      font-family: 'Impact', 'Arial Black', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #top-bar {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 17px;
+      letter-spacing: 0.5px;
+    }
+    .badge {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid #f43f5e;
+      padding: 5px 12px;
+      border-radius: 10px;
+      box-shadow: 0 0 12px rgba(244, 63, 94, 0.35);
+    }
+    #aura-rank {
+      color: #facc15;
+      font-size: 14px;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      text-shadow: 0 0 8px rgba(250, 204, 21, 0.6);
+      text-align: center;
+      padding: 0 10px;
+    }
+    canvas {
+      background: linear-gradient(180deg, #0d1322 0%, #1c1630 100%);
+      border: 3px solid #facc15;
+      border-radius: 16px;
+      box-shadow: 0 0 25px rgba(250, 204, 21, 0.3);
+      max-width: 95vw;
+      max-height: 72vh;
+    }
+    #msg {
+      margin-top: 10px;
+      font-family: Arial, sans-serif;
+      font-weight: bold;
+      font-size: 15px;
+      color: #e2e8f0;
+      text-align: center;
+      padding: 0 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="top-bar">
+    <div class="badge">🔥 ОЧКИ: <span id="score">0</span></div>
+    <div class="badge">👑 РЕКОРД: <span id="best">0</span></div>
+  </div>
+  <div id="aura-rank">РАНГА НЕТ: ПРОСТО КЛИЕНТ</div>
+  <canvas id="game" width="360" height="540"></canvas>
+  <div id="msg">Тапни по экрану, чтобы врубить звук и залететь в СВО!</div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const rankEl = document.getElementById("aura-rank");
+    const msgEl = document.getElementById("msg");
+
+    // --- ЗВУКОВОЙ ДВИЖОК ---
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playSound(type) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === "dodge") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(340 + Math.random() * 160, now);
+        osc.frequency.exponentialRampToValueAtTime(720, now + 0.07);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      } else if (type === "bonus") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.setValueAtTime(980, now + 0.06);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.start(now);
+        osc.stop(now + 0.2);
+      } else if (type === "levelup") {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(600, now + 0.24);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.start(now);
+        osc.stop(now + 0.28);
+      } else if (type === "bonk") {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(35, now + 0.45);
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+        osc.start(now);
+        osc.stop(now + 0.48);
+      }
+    }
+
+    // --- ФРАЗОЧКИ И ШУТКИ ---
+    const enemyItems = [
+      { emoji: "🎭", label: "АНТРАКТ" },
+      { emoji: "🎺", label: "ФАЛЬШЬ" },
+      { emoji: "🎟️", label: "КОНТРАМАРКА" },
+      { emoji: "🤡", label: "КРИНЖ НА СЦЕНЕ" },
+      { emoji: "📢", label: "БИС!" }
+    ];
+
+    const bonusItems = [
+      { emoji: "🍾", label: "ЗА КУЛИСАМИ +5", pts: 5 },
+      { emoji: "💸", label: "ДОНАТ +10", pts: 10 },
+      { emoji: "🎟️", label: "VIP-РЯД +5", pts: 5 }
+    ];
+
+    const hypePhrases = [
+      "ВОТ ЭТО ОПЕРА!",
+      "СВО — САМАЯ ВЕСЁЛАЯ!",
+      "БРАВО, ГАСИ!",
+      "ПОШЁЛ РАЗГОН!",
+      "НЕ ОСТАНАВЛИВАЙСЯ!",
+      "ЗАЛ В УГАРЕ!",
+      "ДИРИЖЁР В ШОКЕ!"
+    ];
+
+    const failPhrases = [
+      "БЛЯ, КАКОЙ ТЫ ЕБЕНЬ 💀",
+      "НУ ТЫ И ЕБЕНЬ, БРАТАН 🤡",
+      "ЗАНАВЕС, ЕБЕНЬ 🎭",
+      "КАК ТАК МОЖНО, ЕБЕНЬ?!",
+      "СВО ЗАКРЫТО ИЗ-ЗА ТЕБЯ"
+    ];
+
+    const ranks = [
+      { min: 0, title: "РАНГА НЕТ: ПРОСТО КЛИЕНТ", skin: "😎" },
+      { min: 15, title: "РАНГА НЕТ: ГАЛЁРКА В СВО", skin: "🎟️" },
+      { min: 35, title: "РАНГА НЕТ: РЕЖИССЁР УГАРА", skin: "🎭" },
+      { min: 60, title: "РАНГА НЕТ: КОРОЛЬ ВЕСЁЛОЙ ОПЕРЫ", skin: "🍾" },
+      { min: 100, title: "РАНГА НЕТ: АБСОЛЮТНЫЙ ТРЕШ", skin: "👑" }
+    ];
+
+    const player = { x: 160, y: 465, size: 40, skin: "😎" };
+    let objects = [];
+    let popups = [];
+    let score = 0;
+    let best = Number(localStorage.getItem("svo_opera_best") || 0);
+    let gameOver = false;
+    let frame = 0;
+    let shake = 0;
+    let currentRankIdx = 0;
+
+    bestEl.textContent = best;
+
+    function addPopup(text, x, y, color = "#facc15") {
+      popups.push({ text, x, y, color, life: 50 });
+    }
+
+    function updateRank() {
+      let newIdx = 0;
+      for (let i = 0; i < ranks.length; i++) {
+        if (score >= ranks[i].min) newIdx = i;
+      }
+      if (newIdx > currentRankIdx) {
+        currentRankIdx = newIdx;
+        player.skin = ranks[newIdx].skin;
+        rankEl.textContent = ranks[newIdx].title;
+        playSound("levelup");
+        addPopup("НОВЫЙ УРОВЕНЬ В СВО!", canvas.width / 2, 220, "#38bdf8");
+      }
+    }
+
+    function movePlayer(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const x = (clientX - rect.left) * scaleX - player.size / 2;
+      player.x = Math.max(0, Math.min(canvas.width - player.size, x));
+    }
+
+    canvas.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      initAudio();
+      if (gameOver) return restart();
+      movePlayer(e.touches[0].clientX);
+    }, { passive: false });
+
+    canvas.addEventListener("touchstart", (e) => {
+      initAudio();
+      if (gameOver) restart();
+      else movePlayer(e.touches[0].clientX);
+    });
+
+    canvas.addEventListener("mousemove", (e) => {
+      if (!gameOver) movePlayer(e.clientX);
+    });
+
+    canvas.addEventListener("click", () => {
+      initAudio();
+      if (gameOver) restart();
+    });
+
+    function restart() {
+      objects = [];
+      popups = [];
+      score = 0;
+      frame = 0;
+      shake = 0;
+      currentRankIdx = 0;
+      player.skin = ranks[0].skin;
+      rankEl.textContent = ranks[0].title;
+      gameOver = false;
+      scoreEl.textContent = "0";
+      msgEl.textContent = "Самая весёлая опера в разгаре — не облажайся!";
+      loop();
+    }
+
+    function spawnObject() {
+      const isBonus = Math.random() < 0.22;
+      const size = 36;
+      const x = Math.random() * (canvas.width - size);
+      const speed = 3.4 + Math.min(8, score * 0.08);
+
+      if (isBonus) {
+        const b = bonusItems[Math.floor(Math.random() * bonusItems.length)];
+        objects.push({ x, y: -size, size, speed, type: "bonus", ...b });
+      } else {
+        const m = enemyItems[Math.floor(Math.random() * enemyItems.length)];
+        objects.push({ x, y: -size, size, speed, type: "enemy", ...m });
+      }
+    }
+
+    function hit(a, b) {
+      const pad = 6;
+      return (
+        a.x + pad < b.x + b.size - pad &&
+        a.x + a.size - pad > b.x + pad &&
+        a.y + pad < b.y + b.size - pad &&
+        a.y + a.size - pad > b.y + pad
+      );
+    }
+
+    function loop() {
+      ctx.save();
+      if (shake > 0) {
+        const dx = (Math.random() - 0.5) * shake;
+        const dy = (Math.random() - 0.5) * shake;
+        ctx.translate(dx, dy);
+        shake *= 0.85;
+        if (shake < 0.5) shake = 0;
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Фоновый текст
+      ctx.fillStyle = "rgba(255,255,255,0.04)";
+      ctx.font = "bold 34px Impact";
+      ctx.textAlign = "center";
+      ctx.fillText("САМАЯ ВЕСЁЛАЯ", canvas.width / 2, 255);
+      ctx.fillText("ОПЕРА // СВО", canvas.width / 2, 300);
+
+      frame++;
+      const spawnRate = Math.max(12, 30 - Math.floor(score / 6));
+      if (frame % spawnRate === 0) spawnObject();
+
+      ctx.font = `${player.size}px Arial`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(player.skin, player.x, player.y);
+
+      for (let i = objects.length - 1; i >= 0; i--) {
+        const obj = objects[i];
+        obj.y += obj.speed;
+
+        ctx.font = `${obj.size}px Arial`;
+        ctx.fillText(obj.emoji, obj.x, obj.y);
+
+        if (hit(player, obj)) {
+          if (obj.type === "bonus") {
+            score += obj.pts;
+            scoreEl.textContent = score;
+            playSound("bonus");
+            addPopup(obj.label, obj.x + 15, obj.y, "#4ade80");
+            updateRank();
+            objects.splice(i, 1);
+            continue;
+          } else {
+            gameOver = true;
+            shake = 20;
+            playSound("bonk");
+            const failText = failPhrases[Math.floor(Math.random() * failPhrases.length)];
+            addPopup(failText, canvas.width / 2, 250, "#f43f5e");
+            if (score > best) {
+              best = score;
+              localStorage.setItem("svo_opera_best", best);
+              bestEl.textContent = best;
+            }
+            msgEl.textContent = `${failText} — Тапни, чтобы перезапустить!`;
+          }
+        }
+
+        if (obj.y > canvas.height + 40) {
+          if (obj.type === "enemy" && !gameOver) {
+            score++;
+            scoreEl.textContent = score;
+            playSound("dodge");
+            updateRank();
+            if (score % 8 === 0) {
+              const phrase = hypePhrases[Math.floor(Math.random() * hypePhrases.length)];
+              addPopup(phrase, player.x + 20, player.y - 20, "#facc15");
+            }
+          }
+          objects.splice(i, 1);
+        }
+      }
+
+      ctx.textAlign = "center";
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const p = popups[i];
+        p.y -= 1.2;
+        p.life--;
+        ctx.globalAlpha = Math.max(0, p.life / 50);
+        ctx.font = "bold 18px Impact, Arial";
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, p.x, p.y);
+        ctx.globalAlpha = 1;
+        if (p.life <= 0) popups.splice(i, 1);
+      }
+
+      ctx.restore();
+
+      if (!gameOver) requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
